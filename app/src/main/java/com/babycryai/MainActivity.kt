@@ -176,7 +176,7 @@ class MainActivity : Activity() {
             }
         }
         if (start >= 0 && lastActive - start >= 12) segments.add(start to lastActive)
-        val durations = segments.map { (end - it) * 10 + 10 }
+        val durations = segments.map { (start, end) -> (end - start) * 10 + 10 }
         val longest = durations.maxOrNull() ?: 0
         val pauses = max(0, segments.size - 1)
         val voicedPitches = frames.filter { it.pitch > 0.0 && it.periodicity > 0.35 && it.rms > threshold }.map { it.pitch }.sorted()
