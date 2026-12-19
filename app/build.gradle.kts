@@ -1,11 +1,12 @@
-dependencies {
-    implementation("org.tensorflow:tensorflow-lite:2.14.0")
-}
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+dependencies {
+    implementation("org.tensorflow:tensorflow-lite:2.14.0")
+}
+
 android {
     namespace = "com.babycryai"
     compileSdk = 35
