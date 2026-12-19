@@ -18,6 +18,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.util.Locale
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import org.tensorflow.lite.Interpreter
 import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlin.math.max
@@ -55,8 +58,8 @@ class MainActivity : Activity() {
             return view
         }
         addText("BabyCry AI", 30f, 0xFF7A4565.toInt(), true)
-        addText("Акустический помощник для родителей · версия 0.2", 15f)
-        addText("Запишите 8 секунд звука. Новая версия оценивает динамику громкости, паузы и примерную высоту голоса. Анализ выполняется на телефоне. Это не медицинская диагностика и не определение причины плача.", 14f)
+        addText("Акустический помощник для родителей · версия 0.3", 15f)
+        addText("Запишите 8 секунд звука. Нейросеть YAMNet сравнивает запись с 521 классом звуков: плач младенца, речь, шумы и другие события. Анализ выполняется на телефоне. Это не медицинская диагностика и не определение причины плача.", 14f)
         waveform = WaveformView(this)
         root.addView(waveform, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 110).apply { topMargin = 8; bottomMargin = 8 })
         recordButton = Button(this).apply {
@@ -183,15 +186,17 @@ class MainActivity : Activity() {
         val peakRms = frames.maxOf { it.rms }
         val soundDetected = activePercent >= 8.0
         val sustained = longest >= 300
-        val summary = when {
+        val acousticSummary = when {
             !soundDetected -> "Заметный устойчивый звук не выделен. Возможно, запись тихая или микрофон далеко."
             sustained && pauses <= 2 -> "Есть продолжительный громкий/голосоподобный фрагмент. Это может соответствовать плачу, но не подтверждает его."
             sustained -> "Обнаружены продолжительные звуковые фрагменты с паузами. По одним признакам нельзя подтвердить, что это плач."
             else -> "Звук присутствует, но устойчивый продолжительный фрагмент не выделен."
         }
         val locale = Locale("ru", "RU")
+        val soundClassification = classifySound(audio)
         val report = buildString {
-            append(summary).append("\n\n")
+            append(soundClassification).append("\n\n")
+            append(acousticSummary).append("\n\n")
             append("Динамика записи\n")
             append("• Активный звук: ${String.format(locale, "%.0f", activePercent)}% времени\n")
             append("• Выделено устойчивых фрагментов: ${segments.size}\n")
@@ -209,6 +214,42 @@ class MainActivity : Activity() {
             append("Практически: проверьте дыхание, температуру, подгузник, голод, отрыжку, комфорт и признаки боли. Если плач необычный или вас что-то тревожит — свяжитесь с педиатром.")
         }
         return Analysis(report, waveform)
+    }
+
+    private fun classifySound(audio: ShortArray): String {
+        return try {
+            val modelBytes = assets.open("yamnet.tflite").use { it.readBytes() }
+            val modelBuffer = ByteBuffer.allocateDirect(modelBytes.size).order(ByteOrder.nativeOrder())
+            modelBuffer.put(modelBytes)
+            modelBuffer.rewind()
+            val interpreter = Interpreter(modelBuffer)
+            try {
+                val inputSize = 15600
+                val hop = 7800
+                val totals = FloatArray(521)
+                var windows = 0
+                var offset = 0
+                while (offset + inputSize <= audio.size) {
+                    val input = FloatArray(inputSize) { i -> audio[offset + i].toFloat() / 32768f }
+                    val output = Array(1) { FloatArray(521) }
+                    interpreter.run(input, output)
+                    for (i in 0 until 521) totals[i] += output[0][i]
+                    windows++
+                    offset += hop
+                }
+                if (windows == 0) return "Модель не получила достаточно звука для классификации."
+                val labels = assets.open("yamnet_class_map.csv").bufferedReader().useLines { it.drop(1).map { line -> line.substringAfterLast(',').trim().removeSurrounding("\"") }.toList() }
+                val ranked = totals.indices.filter { it < labels.size }.map { it to (totals[it] / windows) }.sortedByDescending { it.second }.take(5)
+                val translations = mapOf("Baby cry, infant cry" to "Плач младенца", "Crying, sobbing" to "Плач, рыдания", "Whimper" to "Хныканье", "Wail, moan" to "Громкий плач / стон", "Speech" to "Речь", "Child speech, kid speaking" to "Детская речь", "Conversation" to "Разговор", "Babbling" to "Лепет", "Baby laughter" to "Смех младенца", "Breathing" to "Дыхание", "Cough" to "Кашель", "Sneeze" to "Чихание", "Music" to "Музыка", "Silence" to "Тишина")
+                val topLabel = ranked.firstOrNull()?.let { labels[it.first] }.orEmpty()
+                buildString {
+                    append("РАСПОЗНАВАНИЕ ЗВУКА · YAMNet\n")
+                    if (topLabel == "Baby cry, infant cry" || topLabel == "Crying, sobbing" || topLabel == "Whimper" || topLabel == "Wail, moan") append("Модель выделила плач/хныканье среди похожих классов звука. Это предварительная оценка, не диагноз.\n") else append("Уверенного распознавания плача на первом месте нет. Ниже — наиболее похожие классы.\n")
+                    ranked.forEach { (index, score) -> val label = labels[index]; append("• " + (translations[label] ?: label) + " — " + String.format(Locale("ru", "RU"), "%.3f", score) + "\n") }
+                    append("Оценки модели не являются вероятностями и могут ошибаться в бытовом шуме.")
+                }
+            } finally { interpreter.close() }
+        } catch (e: Exception) { "РАСПОЗНАВАНИЕ ЗВУКА\nМодель пока недоступна: " + (e.message ?: "ошибка загрузки") + ". Проверьте комплектность APK." }
     }
 
     private fun estimatePitch(audio: ShortArray, offset: Int, size: Int): Pair<Double, Double> {
