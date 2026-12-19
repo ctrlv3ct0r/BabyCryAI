@@ -1,3 +1,7 @@
+dependencies {
+    implementation("org.tensorflow:tensorflow-lite:2.14.0")
+}
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -9,8 +13,8 @@ android {
         applicationId = "com.babycryai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
