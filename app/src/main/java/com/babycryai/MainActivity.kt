@@ -238,7 +238,7 @@ class MainActivity : Activity() {
                     offset += hop
                 }
                 if (windows == 0) return "Модель не получила достаточно звука для классификации."
-                val labels = assets.open("yamnet_class_map.csv").bufferedReader().useLines { it.drop(1).map { line -> line.substringAfterLast(',').trim().removeSurrounding("\"") }.toList() }
+                val labels = assets.open("yamnet_class_map.csv").bufferedReader().useLines { it.drop(1).map { line -> line.substringAfter(',').substringAfter(',').trim().removeSurrounding("\"") }.toList() }
                 val ranked = totals.indices.filter { it < labels.size }.map { it to (totals[it] / windows) }.sortedByDescending { it.second }.take(5)
                 val translations = mapOf("Baby cry, infant cry" to "Плач младенца", "Crying, sobbing" to "Плач, рыдания", "Whimper" to "Хныканье", "Wail, moan" to "Громкий плач / стон", "Speech" to "Речь", "Child speech, kid speaking" to "Детская речь", "Conversation" to "Разговор", "Babbling" to "Лепет", "Baby laughter" to "Смех младенца", "Breathing" to "Дыхание", "Cough" to "Кашель", "Sneeze" to "Чихание", "Music" to "Музыка", "Silence" to "Тишина")
                 val topLabel = ranked.firstOrNull()?.let { labels[it.first] }.orEmpty()
