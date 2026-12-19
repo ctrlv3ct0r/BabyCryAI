@@ -34,6 +34,14 @@ jobs:
         run: |
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Download YAMNet audio model
+        run: |
+          mkdir -p app/src/main/assets
+          curl -fL --retry 3 'https://tfhub.dev/google/lite-model/yamnet/classification/tflite/1?lite-format=tflite' -o app/src/main/assets/yamnet.tflite
+          curl -fL --retry 3 'https://raw.githubusercontent.com/antonyharfield/tflite-models-audioset-yamnet/master/yamnet_class_map.csv' -o app/src/main/assets/yamnet_class_map.csv
+          test -s app/src/main/assets/yamnet.tflite
+          test -s app/src/main/assets/yamnet_class_map.csv
+          ls -lh app/src/main/assets/
       - name: Build debug APK
         run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
